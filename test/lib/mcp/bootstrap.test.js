@@ -36,6 +36,10 @@ async function main() {
         section('1. Startup without GAP files stays lightweight by default');
         await extension.activate(fixture.context);
         check('startup loads no editor, language, help or tool implementation modules', [], deferredLoaded());
+        await extension.deactivate();
+        for (const subscription of fixture.context.subscriptions.splice(0)) subscription.dispose();
+        check('shutdown without GAP use loads none of them either', [], deferredLoaded());
+        await extension.activate(fixture.context);
         parser = require('../../../out/language/parser/gapParser');
         help = require('../../../out/help/helpData');
         check('native tool implementations are available', 5, state.tools.size);

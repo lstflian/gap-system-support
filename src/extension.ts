@@ -47,6 +47,13 @@ export async function activate(context: vscode.ExtensionContext) {
     }
 }
 
+function disposeParser(): void {
+    const parserModule = require.resolve('./language/parser/gapParser');
+    if (require.cache[parserModule]) {
+        (require(parserModule) as typeof import('./language/parser/gapParser')).disposeAll();
+    }
+}
+
 export async function deactivate(): Promise<void> {
     shuttingDown = true;
     installation?.dispose();
@@ -56,7 +63,6 @@ export async function deactivate(): Promise<void> {
     } finally {
         tools = undefined;
         installation = undefined;
-        // Both the editor features and the syntax tool may have loaded the parser.
-        (await import('./language/parser/gapParser')).disposeAll();
+        disposeParser();
     }
 }
