@@ -118,8 +118,6 @@ export async function initializeGapFeatures(context: vscode.ExtensionContext, is
         ),
     );
 
-    // A definition click delegates to the reference provider. Combined with
-    // editor.definitionLinkOpensInPeek, command-click opens Peek References.
     const definitionProvider = new GAPDefinitionProvider(
         completionPath,
         referenceProvider,
