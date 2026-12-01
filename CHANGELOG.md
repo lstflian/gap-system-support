@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+1. Load the GAP editor features, command implementations and tool implementations on first use, so startup only registers commands, language model tools and the MCP server definition provider
+
 ## 0.4.5
 
 1. Allow `gap.mcp.enabled` to be set in workspace settings as well as user settings; a workspace value overrides the user value, and the MCP server still requires a trusted workspace

@@ -6,7 +6,7 @@ import { GapRunner } from '../runtime/gapRun';
 import { isCancellationError } from '../shared/cancellation';
 import { getErrorMessage, Messages } from '../shared/messages';
 import type { GapTool, PreparedInvocation, ToolHost } from './contracts';
-import { throwIfToolCancelled, ToolError } from './core/toolCore';
+import { throwIfToolCancelled, ToolError } from './core/toolErrors';
 
 export interface RunFileInput {
     filePath: string;

@@ -1,13 +1,26 @@
 'use strict';
 
 const assert = require('assert/strict');
+const path = require('path');
 const {
     vscodeMock: vscode, state, setConfiguration, createFixture, opened,
 } = require('../lmtools/mock-vscode');
 const { check, section, summary } = require('../help/helpers');
 const extension = require('../../../out/extension');
-const parser = require('../../../out/language/parser/gapParser');
-const help = require('../../../out/help/helpData');
+
+const out = path.resolve(__dirname, '../../../out');
+/** Modules that startup must leave to the first GAP feature, command or tool call. */
+const DEFERRED = ['editor', 'language', 'help', 'runtime/gapRun.js', 'tools/core/toolCore.js',
+    'tools/searchTool.js', 'tools/listBooksTool.js', 'tools/resolveLinkTool.js', 'tools/checkSyntaxTool.js', 'tools/runFileTool.js']
+    .map(name => path.join(out, name));
+/** Command registration and the small help path resolver re-exported by path.ts. */
+const STARTUP = ['editor/commands.js', 'help/helpPaths.js'].map(name => path.join(out, name));
+const deferredLoaded = () => Object.keys(require.cache)
+    .filter(key => key.includes('web-tree-sitter') || (!STARTUP.includes(key)
+        && DEFERRED.some(name => key === name || key.startsWith(name + path.sep))))
+    .map(key => path.relative(out, key));
+let parser;
+let help;
 
 async function waitFor(predicate) {
     const deadline = Date.now() + 5000;
@@ -22,6 +35,9 @@ async function main() {
     try {
         section('1. Startup without GAP files stays lightweight by default');
         await extension.activate(fixture.context);
+        check('startup loads no editor, language, help or tool implementation modules', [], deferredLoaded());
+        parser = require('../../../out/language/parser/gapParser');
+        help = require('../../../out/help/helpData');
         check('native tool implementations are available', 5, state.tools.size);
         const provider = state.providers.get('gap.mcp');
         check('the MCP provider is registered but provides no server by default', [1, []],

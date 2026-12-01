@@ -4,7 +4,6 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
-const { connect, toolOutput } = require('./helpers');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const manifest = require(path.join(root, 'package.json'));
@@ -43,6 +42,8 @@ exports.run = async function run() {
         assert.equal(parser.isParserReady(), false);
         assert.equal(Object.keys(require.cache).some(key => key.includes('@modelcontextprotocol')), false,
             'The extension host must not load the MCP SDK');
+        // The test's own MCP client loads the SDK, so load it only after checking the extension.
+        const { connect, toolOutput } = require('./helpers');
         checks.push('default native discovery and lightweight activation');
 
         const books = await vscode.lm.invokeTool('gapListBooks', {

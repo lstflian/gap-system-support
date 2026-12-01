@@ -14,7 +14,7 @@ import { defaultWindowsProfileArgs } from '../../runtime/terminal';
 import { errorCode } from '../../shared/errors';
 import { Messages } from '../../shared/messages';
 import type { ToolHost } from '../contracts';
-import { throwIfToolCancelled, ToolError } from '../core/toolCore';
+import { throwIfToolCancelled, ToolError } from '../core/toolErrors';
 import { createToolRegistry, ToolRegistry } from '../registry';
 
 function comparablePath(value: string): string {

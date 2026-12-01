@@ -1,7 +1,5 @@
 import * as vscode from 'vscode';
-import { initializeGapFeatures } from './editor/activation';
 import { registerGapCommands } from './editor/commands';
-import { disposeAll } from './language/parser/gapParser';
 import type { GapInstallationController } from './runtime/installation';
 import { initializeGapInstallation } from './runtime/installation';
 import { reportError, setErrorReporter } from './shared/errors';
@@ -30,11 +28,14 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     const ensureGapFeatures = (): Promise<boolean> => {
         if (shuttingDown) return Promise.resolve(false);
-        languageActivation ??= initializeGapFeatures(context, () => shuttingDown).catch(error => {
-            reportError(error, Failures.languageFeatureInitializationFailed);
-            void notifyError(Messages.extension.activationFailed(getErrorMessage(error)));
-            return false;
-        });
+        // Startup only registers commands and tools; the editor features load with the first GAP use.
+        languageActivation ??= import('./editor/activation')
+            .then(({ initializeGapFeatures }) => initializeGapFeatures(context, () => shuttingDown))
+            .catch(error => {
+                reportError(error, Failures.languageFeatureInitializationFailed);
+                void notifyError(Messages.extension.activationFailed(getErrorMessage(error)));
+                return false;
+            });
         return languageActivation;
     };
     registerGapCommands(context, ensureGapFeatures);
@@ -53,8 +54,9 @@ export async function deactivate(): Promise<void> {
         await tools?.close();
         await languageActivation;
     } finally {
-        disposeAll();
         tools = undefined;
         installation = undefined;
+        // Both the editor features and the syntax tool may have loaded the parser.
+        (await import('./language/parser/gapParser')).disposeAll();
     }
 }

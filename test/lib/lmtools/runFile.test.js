@@ -322,6 +322,12 @@ async function main() {
         await stopped(closingProcesses);
         await assert.rejects(() => closingTool.execute(inputs, token.token), /stopped/);
         source(inputs.filePath);
+        const unusedRegistry = createWindowToolRegistry(fixture.context);
+        await unusedRegistry.close();
+        let lateRun;
+        unusedRegistry.forEach(entry => { if (entry.metadata.name === 'gapRunFile') lateRun = entry.tool; });
+        await assert.rejects(async () => lateRun.execute(inputs, token.token), /stopped/,
+            'a runner first used after its registry closed must not start GAP');
         await tool.execute(inputs, token.token);
 
         console.log('5. Native disable cancels work');

@@ -1,10 +1,6 @@
 import { Messages } from '../shared/messages';
-import { CheckSyntaxTool } from './checkSyntaxTool';
 import type { GapTool, ToolAnnotations, ToolEntry, ToolHost, ToolMetadata, ToolRegistry } from './contracts';
-import { ListBooksTool } from './listBooksTool';
-import { ResolveLinkTool } from './resolveLinkTool';
-import { RunFileTool } from './runFileTool';
-import { SearchHelpTool } from './searchTool';
+import type { RunFileTool } from './runFileTool';
 
 export type { GapTool, ToolAnnotations, ToolEntry, ToolHost, ToolMetadata, ToolRegistry } from './contracts';
 
@@ -26,6 +22,19 @@ const READ_ONLY: ToolAnnotations = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Load the tool's module on first use. Registering tools at activation must not load the parser,
+ * the help index or the GAP runner; a synchronous require keeps prepare() synchronous.
+ */
+function lazyTool<I extends object, O extends object>(create: () => GapTool<I, O>): GapTool<I, O> {
+    let tool: GapTool<I, O> | undefined;
+    const instance = (): GapTool<I, O> => tool ??= create();
+    return {
+        prepare: input => instance().prepare(input),
+        execute: (input, token) => instance().execute(input, token),
+    };
 }
 
 /**
@@ -62,12 +71,31 @@ export function createToolRegistry(manifest: unknown, host: ToolHost): ToolRegis
         metadata.delete(name);
         return { metadata: definition, tool, annotations };
     }
-    const search = entry(ToolNames.searchHelp, new SearchHelpTool(host));
-    const books = entry(ToolNames.listBooks, new ListBooksTool(host));
-    const resolve = entry(ToolNames.resolveLink, new ResolveLinkTool());
-    const syntax = entry(ToolNames.checkSyntax, new CheckSyntaxTool(host));
-    const runTool = new RunFileTool(host);
-    const run = entry(ToolNames.runFile, runTool, {
+    const search = entry(ToolNames.searchHelp, lazyTool(() => {
+        const { SearchHelpTool } = require('./searchTool') as typeof import('./searchTool');
+        return new SearchHelpTool(host);
+    }));
+    const books = entry(ToolNames.listBooks, lazyTool(() => {
+        const { ListBooksTool } = require('./listBooksTool') as typeof import('./listBooksTool');
+        return new ListBooksTool(host);
+    }));
+    const resolve = entry(ToolNames.resolveLink, lazyTool(() => {
+        const { ResolveLinkTool } = require('./resolveLinkTool') as typeof import('./resolveLinkTool');
+        return new ResolveLinkTool();
+    }));
+    const syntax = entry(ToolNames.checkSyntax, lazyTool(() => {
+        const { CheckSyntaxTool } = require('./checkSyntaxTool') as typeof import('./checkSyntaxTool');
+        return new CheckSyntaxTool(host);
+    }));
+    let runTool: RunFileTool | undefined;
+    let closed = false;
+    const run = entry(ToolNames.runFile, lazyTool(() => {
+        const { RunFileTool } = require('./runFileTool') as typeof import('./runFileTool');
+        const tool = new RunFileTool(host);
+        // A tool first used after the registry closed rejects every run, like one created earlier.
+        if (closed) tool.dispose();
+        return runTool = tool;
+    }), {
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: false,
@@ -83,7 +111,13 @@ export function createToolRegistry(manifest: unknown, host: ToolHost): ToolRegis
             visitor(syntax);
             visitor(run);
         },
-        dispose: () => runTool.dispose(),
-        close: () => runTool.close(),
+        dispose: () => {
+            closed = true;
+            runTool?.dispose();
+        },
+        close: async () => {
+            closed = true;
+            await runTool?.close();
+        },
     };
 }

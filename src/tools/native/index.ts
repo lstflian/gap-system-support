@@ -5,7 +5,7 @@
 import * as vscode from 'vscode';
 import { Messages } from '../../shared/messages';
 import type { ToolEntry, ToolRegistry } from '../contracts';
-import { throwIfToolCancelled, ToolError } from '../core/toolCore';
+import { throwIfToolCancelled, ToolError } from '../core/toolErrors';
 
 /** A ToolError becomes the result text for the model; other errors fail the invocation. */
 async function toolResult(run: () => unknown): Promise<vscode.LanguageModelToolResult> {

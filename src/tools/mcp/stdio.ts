@@ -11,7 +11,7 @@ import { CancellationSource, isCancellationError } from '../../shared/cancellati
 import { reportError, setErrorReporter } from '../../shared/errors';
 import { Failures, getErrorMessage } from '../../shared/messages';
 import type { ToolEntry, ToolRegistry } from '../contracts';
-import { ToolError } from '../core/toolCore';
+import { ToolError } from '../core/toolErrors';
 import { createToolRegistry } from '../registry';
 import { createStandaloneToolHost, settingsFromEnvironment } from './environment';
 
