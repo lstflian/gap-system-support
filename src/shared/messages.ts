@@ -193,5 +193,6 @@ export const Failures = {
     copyConfigurationFailed: '[GAP MCP] copy configuration failed:',
     legacyCleanupFailed: '[GAP MCP] removing the former HTTP service state failed:',
     failed: (tool: string) => `[GAP MCP] ${tool} failed:`,
+    nativeToolFailed: (tool: string) => `[GAP tools] ${tool} failed:`,
     protocolError: '[GAP MCP] protocol error:',
 } as const;

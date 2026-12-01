@@ -8,6 +8,8 @@ const { check, section, summary } = require('../help/helpers');
 const { createToolRegistry } = require('../../../out/tools/registry');
 const { LmToolsController } = require('../../../out/tools/native');
 const { createWindowToolHost, createWindowToolRegistry } = require('../../../out/tools/native/host');
+const { ToolError } = require('../../../out/tools/core/toolErrors');
+const { setErrorReporter } = require('../../../out/shared/errors');
 const parser = require('../../../out/language/parser/gapParser');
 const manifest = require('../../../package.json');
 
@@ -123,6 +125,37 @@ async function main() {
         await rejected;
         check('no native registration remains after cancellation', 0, state.tools.size);
         controller.dispose();
+
+        section('4b. Unexpected native tool errors are recorded once, like MCP');
+        setConfiguration({ 'gap.tools.enabled': true });
+        const reported = [];
+        setErrorReporter(message => reported.push(message));
+        try {
+            controller = new LmToolsController({
+                version: 'test',
+                forEach(visitor) {
+                    for (const [name, error] of [
+                        ['unexpected', new Error('test unexpected failure')],
+                        ['expected', new ToolError('test expected failure')],
+                        ['cancelled', new vscode.CancellationError()],
+                    ]) {
+                        visitor({
+                            metadata: { name },
+                            tool: { execute: async () => { throw error; }, prepare: () => ({ invocationMessage: name }) },
+                        });
+                    }
+                },
+            });
+            await assert.rejects(() => state.tools.get('unexpected').invoke({ input: {} }, token.token), /test unexpected failure/);
+            const expected = await state.tools.get('expected').invoke({ input: {} }, token.token);
+            check('expected tool errors are still the result text', 'test expected failure', expected.content[0].value);
+            await assert.rejects(() => state.tools.get('cancelled').invoke({ input: {} }, token.token), /Canceled/);
+            check('only the unexpected error is recorded, once and with the tool name',
+                ['[[GAP tools] unexpected failed:] test unexpected failure'], reported);
+        } finally {
+            setErrorReporter(undefined);
+            controller.dispose();
+        }
 
         section('5. Parser initialization failure, cancellation and retry');
         parser.disposeAll();

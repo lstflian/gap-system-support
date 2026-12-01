@@ -3,17 +3,24 @@
  */
 
 import * as vscode from 'vscode';
-import { Messages } from '../../shared/messages';
+import { reportError } from '../../shared/errors';
+import { Failures, Messages } from '../../shared/messages';
 import type { ToolEntry, ToolRegistry } from '../contracts';
 import { throwIfToolCancelled, ToolError } from '../core/toolErrors';
 
-/** A ToolError becomes the result text for the model; other errors fail the invocation. */
-async function toolResult(run: () => unknown): Promise<vscode.LanguageModelToolResult> {
+/**
+ * A ToolError becomes the result text for the model; other errors fail the invocation.
+ * Those are recorded, as the MCP server does, because the chat only shows that the call failed.
+ */
+async function toolResult(name: string, run: () => unknown): Promise<vscode.LanguageModelToolResult> {
     let text: string;
     try {
         text = JSON.stringify(await run(), null, 2);
     } catch (error) {
-        if (!(error instanceof ToolError)) throw error;
+        if (!(error instanceof ToolError)) {
+            reportError(error, Failures.nativeToolFailed(name));
+            throw error;
+        }
         text = error.message;
     }
     return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(text)]);
@@ -62,7 +69,7 @@ export class LmToolsController implements vscode.Disposable {
                         const listener = token.onCancellationRequested(() => cancellation.cancel());
                         invocations.add(cancellation);
                         try {
-                            const result = await toolResult(() => tool.execute(options.input, cancellation.token));
+                            const result = await toolResult(metadata.name, () => tool.execute(options.input, cancellation.token));
                             check(cancellation.token);
                             return result;
                         } finally {
