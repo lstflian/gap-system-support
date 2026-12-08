@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { describe, it } = require('node:test');
 const { ROOT } = require('../support/documents');
 const { searchHelp } = require('../../out/help/searchEngine');
@@ -14,6 +15,7 @@ const {
     buildChooserStyleValue,
     buildChooserShim,
 } = require('../../out/help/webview/chooser');
+const { buildNavScript } = require('../../out/help/webview/navScript');
 
 function mkEntry(key, display, opts = {}) {
     return {
@@ -32,6 +34,70 @@ function mkEntry(key, display, opts = {}) {
 
 function names(entries, topic, fromBegin = true) {
     return searchHelp(entries, topic, fromBegin).map(entry => entry.display);
+}
+
+const Node = { DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4 };
+
+/** An element with just the DOM members help-nav.js uses to find anchors and code. */
+function el(tag, attrs, ...children) {
+    const node = {
+        tagName: tag.toUpperCase(),
+        attrs,
+        children,
+        parentElement: null,
+        style: {},
+        offsetHeight: 1,
+        get textContent() {
+            return children.map(child => (typeof child === 'string' ? child : child.textContent)).join('');
+        },
+        get nextElementSibling() {
+            const siblings = node.parentElement?.children.filter(child => typeof child !== 'string') ?? [];
+            return siblings[siblings.indexOf(node) + 1] ?? null;
+        },
+        matches: selector => selector.split(',').some(part => {
+            const name = /^\[name="(.*)"\]$/.exec(part.trim());
+            return name ? attrs.name === name[1] : node.tagName === part.trim().toUpperCase();
+        }),
+        closest: selector => (node.matches(selector) ? node : node.parentElement?.closest(selector) ?? null),
+        compareDocumentPosition: other => (other.order > node.order
+            ? Node.DOCUMENT_POSITION_FOLLOWING
+            : Node.DOCUMENT_POSITION_PRECEDING),
+    };
+    for (const child of children) {
+        if (typeof child !== 'string') child.parentElement = node;
+    }
+    return node;
+}
+
+/** Load a page with help-nav.js for an `anchor||key` entry and return what it scrolls to: anchor names or code text. */
+function helpNavScrolls(placeholder, page) {
+    const nodes = [];
+    const scrolls = [];
+    (function visit(node) {
+        node.order = nodes.push(node);
+        node.scrollIntoView = () => scrolls.push(node.attrs.name ?? node.textContent);
+        for (const child of node.children) {
+            if (typeof child !== 'string') visit(child);
+        }
+    })(el('body', {}, ...page));
+    const listeners = {};
+    const document = {
+        addEventListener: (type, listener) => { listeners[type] = listener; },
+        getElementById: id => nodes.find(node => node.attrs.id === id) ?? null,
+        querySelector: selector => nodes.find(node => node.matches(selector)) ?? null,
+        querySelectorAll: selector => nodes.filter(node => node.matches(selector)),
+    };
+    const [, script] = /^<script>([\s\S]*)<\/script>$/.exec(buildNavScript(placeholder, '', false));
+    vm.runInNewContext(script, {
+        acquireVsCodeApi: () => ({ postMessage() {} }),
+        document,
+        window: { addEventListener() {} },
+        Node,
+        CSS: { escape: value => value },
+        setTimeout() {},
+    });
+    listeners.DOMContentLoaded();
+    return scrolls;
 }
 
 describe('help search engine and index loader', () => {
@@ -159,5 +225,24 @@ describe('help style chooser', () => {
 
         const escaped = buildChooserShim('a</script>b', 'x');
         assert(escaped.includes('<\\/script'));
+    });
+});
+
+describe('help webview navigation script', () => {
+    it('keeps the legacy code fallback inside the anchor section and applies it to missing anchors', () => {
+        const page = [
+            el('h2', {}, el('a', { name: 'SECT001' }, '1.1 First')),
+            el('p', {}, 'See ', el('code', {}, 'Foo'), '.'),
+            el('h2', {}, el('a', { name: 'SECT002' }, '1.2 Second')),
+            el('p', {}),
+            el('li', {}, el('code', {}, 'Foo( x )'), ' F'),
+            el('h2', {}, el('a', { name: 'SECT003' }, '1.3 Third')),
+            el('p', {}, 'Other text.'),
+        ];
+        assert.deepEqual(helpNavScrolls('SECT002||Foo', page), ['SECT002', 'Foo( x )']);
+        assert.deepEqual(helpNavScrolls('SECT003||Foo', page), ['SECT003']);
+        assert.deepEqual(helpNavScrolls('Missing||Foo', page), ['Foo']);
+        assert.deepEqual(helpNavScrolls('Missing', page), []);
+        assert.deepEqual(helpNavScrolls('||Foo', page), []);
     });
 });
