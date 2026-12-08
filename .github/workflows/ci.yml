@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     name: Test (${{ matrix.os }})
@@ -23,30 +27,33 @@ jobs:
           - macos-latest
         node: [22]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - name: Verify generated highlight queries
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run generate:highlight-queries -- --check
       - run: npm test
+      - name: Verify VSIX packaging
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: npx --yes @vscode/vsce package --out "$RUNNER_TEMP/gap-system-support-check.vsix"
 
-  release:
-    name: Publish versioned release
+  release-check:
+    name: Check release version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
       - name: Check for a new package version
         id: version
         shell: bash
@@ -70,20 +77,26 @@ jobs:
             exit 1
           fi
 
+          lock_version="$(node -p "require('./package-lock.json').version")"
+          lock_root_version="$(node -p "require('./package-lock.json').packages?.['']?.version ?? ''")"
+          if [[ "$current_version" != "$lock_version" || "$current_version" != "$lock_root_version" ]]; then
+            echo "package-lock.json version ($lock_version / $lock_root_version) does not match package.json ($current_version)." >&2
+            exit 1
+          fi
+
           tag="v${current_version}"
           if git ls-remote --exit-code --refs origin "refs/tags/${tag}" >/dev/null 2>&1; then
             echo "Tag already exists: ${tag}" >&2
             exit 1
           fi
 
-          printf '## %s\n\n' "$current_version" > "$RUNNER_TEMP/release-notes.md"
-          awk -v heading="## ${current_version}" '
+          notes="$(awk -v heading="## ${current_version}" '
             { sub(/\r$/, "") }
             $0 == heading { found = 1; next }
             found && /^## / { exit }
             found { print }
-          ' CHANGELOG.md >> "$RUNNER_TEMP/release-notes.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
+          ' CHANGELOG.md)"
+          if ! printf '%s\n' "$notes" | grep -q '[^[:space:]]'; then
             echo "CHANGELOG.md must contain a non-empty '## ${current_version}' section." >&2
             exit 1
           fi
@@ -91,26 +104,53 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "version=${current_version}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Publish versioned release
+    needs: [test, release-check]
+    if: needs.release-check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Extract release notes
+        shell: bash
+        env:
+          VERSION: ${{ needs.release-check.outputs.version }}
+        run: |
+          set -euo pipefail
+          printf '## %s\n\n' "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+          awk -v heading="## ${VERSION}" '
+            { sub(/\r$/, "") }
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md >> "$RUNNER_TEMP/release-notes.md"
       - name: Install dependencies and compile
-        if: steps.version.outputs.release == 'true'
         run: |
           npm ci
           npm run compile
       - name: Package VSIX
-        if: steps.version.outputs.release == 'true'
         shell: bash
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.release-check.outputs.version }}
         run: npx --yes @vscode/vsce package --out "gap-system-support-${VERSION}.vsix"
       - name: Publish to VS Code Marketplace
-        if: steps.version.outputs.release == 'true'
         env:
-          VSIX_PATH: gap-system-support-${{ steps.version.outputs.version }}.vsix
+          VSIX_PATH: gap-system-support-${{ needs.release-check.outputs.version }}.vsix
         run: npx --yes @vscode/vsce publish --oidc --packagePath "$VSIX_PATH"
       - name: Create GitHub Release and tag
-        if: steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VSIX_PATH: gap-system-support-${{ steps.version.outputs.version }}.vsix
+          TAG: ${{ needs.release-check.outputs.tag }}
+          VSIX_PATH: gap-system-support-${{ needs.release-check.outputs.version }}.vsix
         run: gh release create "$TAG" "$VSIX_PATH" --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"

@@ -579,9 +579,11 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "query": "node test/lib/highlight/query.js",
+    "check": "tsc --noEmit && node scripts/queryGenerator/generate-highlight-queries.js --check",
     "generate:highlight-queries": "node scripts/queryGenerator/generate-highlight-queries.js",
-    "test": "node test/run-all.js"
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:integration": "node --test \"test/integration/*.test.js\"",
+    "test": "npm run compile && node --test \"test/unit/*.test.js\" \"test/integration/*.test.js\""
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
