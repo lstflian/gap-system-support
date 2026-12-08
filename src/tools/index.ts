@@ -32,7 +32,7 @@ export class ToolsController implements vscode.Disposable {
         return this.closing ??= (async () => {
             this.native?.dispose();
             this.mcp?.dispose();
-            await this.registry.close();
+            await Promise.all([this.mcp?.whenIdle(), this.registry.close()]);
         })();
     }
 

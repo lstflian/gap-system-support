@@ -9,11 +9,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { GapInstallationController } from '../../runtime/installation';
+import { isBashOnWindowsShell } from '../../runtime/shellPaths';
 import { defaultWindowsProfileArgs } from '../../runtime/terminal';
 import { reportError } from '../../shared/errors';
 import { Failures, getErrorMessage, Messages } from '../../shared/messages';
 import { notifyError, notifyInfo, notifyWarning } from '../../shared/notify';
-import { settingsToEnvironment } from './environment';
+import { portableMcpEnvironment, settingsToEnvironment } from './environment';
+import { ensureStdioLauncher } from './launcher';
 
 export const MCP_PROVIDER_ID = 'gap.mcp';
 
@@ -23,7 +25,10 @@ const RELEVANT_SETTINGS = [
     'terminal.integrated.defaultProfile.windows', 'terminal.integrated.profiles.windows',
 ];
 
-type McpContext = Pick<vscode.ExtensionContext, 'extension' | 'globalStorageUri' | 'globalState' | 'secrets'>;
+type McpContext = Pick<vscode.ExtensionContext, 'extension' | 'globalStorageUri' | 'globalState' | 'secrets'>
+    & Partial<Pick<vscode.ExtensionContext, 'extensionMode'>>;
+type McpInstallation = Pick<GapInstallationController, 'selectedDirectory' | 'onDidChangeSelection'>
+    & Partial<Pick<GapInstallationController, 'resolve'>>;
 
 export interface McpLaunch {
     command: string;
@@ -31,12 +36,20 @@ export interface McpLaunch {
     env: Record<string, string>;
 }
 
+function extensionIdentifier(context: McpContext): string {
+    const pkg = context.extension.packageJSON as { publisher?: unknown; name?: unknown } | undefined;
+    return typeof pkg?.publisher === 'string' && pkg.publisher && typeof pkg?.name === 'string' && pkg.name
+        ? `${pkg.publisher}.${pkg.name}`.toLowerCase()
+        : 'flianlee.gap-system-support';
+}
+
 export class McpController implements vscode.Disposable {
     private readonly changed = new vscode.EventEmitter<void>();
     private readonly disposables: vscode.Disposable[];
     private readonly cleanup: Promise<void>;
+    private launcherTask: Promise<string> | undefined;
 
-    constructor(private readonly context: McpContext, private readonly installation?: GapInstallationController) {
+    constructor(private readonly context: McpContext, private readonly installation?: McpInstallation) {
         const provider: vscode.McpServerDefinitionProvider<vscode.McpStdioServerDefinition> = {
             onDidChangeMcpServerDefinitions: this.changed.event,
             // Agent hosts may use this definition without calling resolve, so it is complete here.
@@ -56,7 +69,22 @@ export class McpController implements vscode.Disposable {
             vscode.commands.registerCommand('gap.copyMcpConfiguration', () => this.copyConfiguration()),
             this.changed,
         ];
-        this.cleanup = removeLegacyMcpState(context).catch(error => reportError(error, Failures.legacyCleanupFailed));
+        const startupTasks: Promise<unknown>[] = [
+            removeLegacyMcpState(context).catch(error => reportError(error, Failures.legacyCleanupFailed)),
+        ];
+        // Avoid overwriting the user's production launcher with a checkout path when launching F5 debug sessions.
+        if (context.extensionMode !== vscode.ExtensionMode.Development) {
+            startupTasks.push(this.ensureLauncher().then(() => undefined, error => reportError(error, Failures.launcherUpdateFailed)));
+        }
+        this.cleanup = Promise.all(startupTasks).then(() => undefined);
+    }
+
+    private ensureLauncher(): Promise<string> {
+        return this.launcherTask ??= ensureStdioLauncher(
+            this.context.globalStorageUri.fsPath,
+            path.join(__dirname, 'stdio.js'),
+            extensionIdentifier(this.context),
+        ).finally(() => { this.launcherTask = undefined; });
     }
 
     private isEnabled(): boolean {
@@ -79,7 +107,7 @@ export class McpController implements vscode.Disposable {
                     searchMode: config.get<string>('searchMode', 'prefix'),
                     shell: vscode.env.shell,
                     terminalRoot: config.get<string>('terminalRoot') ?? '',
-                    wslProfileArgs: process.platform === 'win32' ? defaultWindowsProfileArgs() : undefined,
+                    wslProfileArgs: os.platform() === 'win32' ? defaultWindowsProfileArgs() : undefined,
                     gapDirectory: this.installation?.selectedDirectory(),
                     workspaceRoots: (vscode.workspace.workspaceFolders ?? [])
                         .filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath),
@@ -100,8 +128,32 @@ export class McpController implements vscode.Disposable {
             return;
         }
         try {
-            const { command, args, env } = this.launch();
-            await vscode.env.clipboard.writeText(JSON.stringify({ type: 'stdio', command, args, env }, null, 2));
+            const launcher = await this.ensureLauncher();
+            const config = vscode.workspace.getConfiguration('gap');
+            let docPath = (config.get<string>('docPath') || '').trim();
+            let pkgPath = (config.get<string>('pkgPath') || '').trim();
+            let gapDirectory = this.installation?.selectedDirectory();
+            const shell = vscode.env.shell;
+            const wsl = isBashOnWindowsShell(shell);
+            if (!wsl && (!gapDirectory || !docPath || !pkgPath)) {
+                const detected = await this.installation?.resolve?.(false).catch(() => undefined);
+                docPath ||= detected?.docPath ?? '';
+                pkgPath ||= detected?.pkgPath ?? '';
+                gapDirectory ||= detected?.directory;
+            }
+            const env = portableMcpEnvironment({
+                docPath,
+                pkgPath,
+                gapDirectory,
+                shell,
+                terminalRoot: config.get<string>('terminalRoot') ?? '',
+                wslProfileArgs: os.platform() === 'win32' ? defaultWindowsProfileArgs() : undefined,
+            });
+            await vscode.env.clipboard.writeText(JSON.stringify({
+                command: process.execPath,
+                args: [launcher],
+                env,
+            }, null, 2));
         } catch (error) {
             reportError(error, Failures.copyConfigurationFailed);
             void notifyError(Messages.mcp.copyFailed(getErrorMessage(error)));
@@ -110,9 +162,9 @@ export class McpController implements vscode.Disposable {
         void notifyInfo(Messages.mcp.configurationCopied);
     }
 
-    /** Resolves once the one-time removal of the old HTTP service's state has finished. */
-    whenIdle(): Promise<void> {
-        return this.cleanup;
+    /** Resolves once background launcher synchronization and legacy HTTP service cleanup have finished. */
+    async whenIdle(): Promise<void> {
+        await Promise.allSettled([this.cleanup, this.launcherTask]);
     }
 
     dispose(): void {

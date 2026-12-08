@@ -4,7 +4,11 @@
 
 [English](README.md) | 简体中文
 
-在 VS Code 中为 GAP 提供基于 [tree-sitter-gap](https://github.com/gap-system/tree-sitter-gap) 的智能代码编辑、GAP 代码运行和帮助系统，并额外提供针对 GAP 的语言模型工具和 MCP 支持，让 GAP 用户能便捷地编写、阅读和运行 GAP 代码，并随时查询 GAP 帮助文档。扩展可识别的 GAP 文件扩展名为：`.g`、`.gi`、`.gd`、`.gap`。
+**GAP System Support** 在 Visual Studio Code 中提供面向 AI 的 GAP 开发体验。
+
+基于 [tree-sitter-gap](https://github.com/gap-system/tree-sitter-gap)，本扩展将语法感知的代码编辑、静态代码分析、跨文件导航、GAP 文档查阅和代码运行集成于统一的开发环境中，并通过原生语言模型工具和 MCP 支持，将这些能力进一步开放给 AI 编程智能体。
+
+扩展可识别的 GAP 文件扩展名为：`.g`、`.gi`、`.gd`、`.gap`。
 
 > GAP 是一个面向计算离散代数的系统，尤其侧重于计算群论。它提供了一门编程语言和数千个用该语言编写的代数算法函数，并附带大型代数对象数据库。更多信息可见 [GAP 官方网站](https://www.gap-system.org/)。
 
@@ -52,7 +56,7 @@
 | `gapRunFile` | 使用 `-q --nointeract` 运行一个 GAP 文件并将输出重定向到指定文件；可选 `cwd` 覆盖本次运行目录 |
 
 - **语言模型工具**：供 VS Code 内的 agent 调用，由 `gap.tools.enabled` 控制，默认开启。
-- **MCP 服务**：可在用户或工作区设置中通过 `gap.mcp.enabled` 控制，默认关闭。VS Code 按需以本机 stdio 进程启动服务，并使用当前窗口的 GAP 设置。其他 MCP 客户端也可以运行同一服务：**GAP: Copy MCP Server Configuration** 会复制其 stdio 启动配置。更新扩展或修改 GAP 设置后请重新复制。
+- **MCP 服务**：可在用户或工作区设置中通过 `gap.mcp.enabled` 控制，默认关闭。VS Code 按需以本机 stdio 进程启动服务，并使用当前窗口的 GAP 设置。其他 MCP 客户端也可以运行同一服务：**GAP: Copy MCP Server Configuration** 会复制一份持久的 stdio 启动配置（`command`、`args`、`env`），扩展更新后无需重新复制；仅在更换 GAP 安装目录或修改 `doc`/`pkg` 路径后才需更新。该命令仅在命令面板中提供。
 
 ## 开发
 

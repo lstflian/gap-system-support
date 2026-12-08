@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { RunEnvironment } from '../../runtime/contracts';
 import { StandaloneGapInstallation } from '../../runtime/discovery';
+import { isBashOnWindowsShell } from '../../runtime/shellPaths';
 import type { ToolHost } from '../contracts';
 
 export const McpEnvironment = {
@@ -63,10 +64,49 @@ function defaultShell(): string {
         : process.env.SHELL || '/bin/sh';
 }
 
+export interface PortableMcpOptions {
+    docPath?: string;
+    pkgPath?: string;
+    gapDirectory?: string;
+    shell?: string;
+    terminalRoot?: string;
+    wslProfileArgs?: unknown;
+    platform?: NodeJS.Platform;
+}
+
+/**
+ * Minimal persistent environment for external MCP clients: keeps explicit non-empty GAP paths
+ * and includes shell settings only when GAP runs inside WSL on Windows.
+ */
+export function portableMcpEnvironment(options: PortableMcpOptions): Record<string, string> {
+    const environment: Record<string, string> = {
+        ELECTRON_RUN_AS_NODE: '1',
+    };
+    const docPath = (options.docPath ?? '').trim();
+    const pkgPath = (options.pkgPath ?? '').trim();
+    const gapDirectory = (options.gapDirectory ?? '').trim();
+    const shell = options.shell ?? '';
+    const platform = options.platform ?? os.platform();
+    const wsl = isBashOnWindowsShell(shell, platform);
+    if (docPath) environment[McpEnvironment.docPath] = docPath;
+    if (pkgPath) environment[McpEnvironment.pkgPath] = pkgPath;
+    if (gapDirectory && !wsl) environment[McpEnvironment.gapDirectory] = gapDirectory;
+    if (wsl) {
+        environment[McpEnvironment.shell] = shell;
+        const terminalRoot = (options.terminalRoot ?? '').trim();
+        if (terminalRoot) environment[McpEnvironment.terminalRoot] = terminalRoot;
+        if (/(?:^|[\\/])wsl(?:\.exe)?$/i.test(shell) && options.wslProfileArgs !== undefined
+            && (!Array.isArray(options.wslProfileArgs) || options.wslProfileArgs.length > 0)) {
+            environment[McpEnvironment.wslProfileArgs] = JSON.stringify(options.wslProfileArgs);
+        }
+    }
+    return environment;
+}
+
 export function settingsFromEnvironment(environment: NodeJS.ProcessEnv): McpSettings {
     const roots = parseJson(environment[McpEnvironment.workspaceRoots]);
     return {
-        storage: environment[McpEnvironment.storage] || path.join(os.tmpdir(), 'gap-system-support'),
+        storage: (environment[McpEnvironment.storage] ?? '').trim(),
         docPath: (environment[McpEnvironment.docPath] ?? '').trim(),
         pkgPath: (environment[McpEnvironment.pkgPath] ?? '').trim(),
         searchMode: environment[McpEnvironment.searchMode] || 'prefix',
@@ -111,10 +151,11 @@ export function createStandaloneToolHost(extensionRoot: string, settings: McpSet
     };
     return {
         location: {
-            globalStorageUri: { fsPath: settings.storage },
+            // Without explicit storage, read the bundled help index directly without writing to temp folders.
+            globalStorageUri: { fsPath: settings.storage || extensionRoot },
             extensionUri: { fsPath: extensionRoot },
         },
-        sharedHelpIndex: true,
+        sharedHelpIndex: Boolean(settings.storage),
         helpSettings: () => ({ docPath: settings.docPath, pkgPath: settings.pkgPath, searchMode: settings.searchMode }),
         openDocument: () => undefined,
         isTrusted: () => true,

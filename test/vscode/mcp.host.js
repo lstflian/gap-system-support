@@ -65,10 +65,11 @@ exports.run = async function run() {
         await vscode.commands.executeCommand('gap.copyMcpConfiguration');
         copiedClipboard = await vscode.env.clipboard.readText();
         const definition = JSON.parse(copiedClipboard);
-        assert.equal(definition.type, 'stdio');
+        assert.deepEqual(Object.keys(definition).sort(), ['args', 'command', 'env']);
         assert.equal(definition.command, process.execPath);
+        assert.equal(path.basename(definition.args[0]), 'mcp-stdio.js');
         assert(fs.existsSync(definition.args[0]));
-        assert.equal(/port|url|token|authorization/i.test(Object.keys(definition.env).join(',')), false);
+        assert.equal(/port|url|token|authorization|workspace_roots|search_mode|storage/i.test(Object.keys(definition.env).join(',')), false);
         session = await connectMcp(definition);
         assert.deepEqual((await session.client.listTools()).tools.map(tool => tool.name), [...names]);
         assert(toolOutput(await session.client.callTool({ name: 'gapListBooks', arguments: {} })).books.length > 0);

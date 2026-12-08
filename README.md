@@ -4,7 +4,11 @@
 
 English | [简体中文](README.zh-cn.md)
 
-This extension provides intelligent code editing powered by [tree-sitter-gap](https://github.com/gap-system/tree-sitter-gap), GAP code running, and a help system in VS Code, along with GAP-specific language model tools and MCP support, so that GAP users can easily write, read, and run GAP code and look up GAP help documentation at any time. The recognized GAP file extensions are `.g`, `.gi`, `.gd`, and `.gap`.
+GAP System Support provides an AI-ready development experience for GAP in Visual Studio Code.
+
+Powered by tree-sitter-gap, it combines syntax-aware editing, static code analysis, cross-file navigation, integrated GAP documentation, and code execution in a unified environment. Native language model tools and MCP support extend these capabilities to AI coding agents.
+
+The recognized GAP file extensions are `.g`, `.gi`, `.gd`, and `.gap`.
 
 > GAP is a system for computational discrete algebra, with particular emphasis on Computational Group Theory. GAP provides a programming language, a library of thousands of functions implementing algebraic algorithms written in the GAP language as well as large data libraries of algebraic objects. For more information, see the [GAP official website](https://www.gap-system.org/).
 
@@ -52,7 +56,7 @@ Each path must point to the folder itself; the paths below are only examples:
 | `gapRunFile` | Runs one GAP file with `-q --nointeract` and redirects output to the specified file; optional `cwd` overrides the working directory for this invocation |
 
 - **Language model tools**: available to agents in VS Code, controlled by `gap.tools.enabled` and enabled by default.
-- **MCP server**: controlled by `gap.mcp.enabled` in user or workspace settings and disabled by default. VS Code starts the server on demand as a local stdio process using the current window's GAP settings. Other MCP clients can also run the same server: **GAP: Copy MCP Server Configuration** copies its stdio launch configuration. Copy it again after updating the extension or changing GAP settings. The MCP configuration command is available from the Command Palette only.
+- **MCP server**: controlled by `gap.mcp.enabled` in user or workspace settings and disabled by default. VS Code starts the server on demand as a local stdio process using the current window's GAP settings. Other MCP clients can also run the same server: **GAP: Copy MCP Server Configuration** copies a persistent stdio configuration (`command`, `args`, `env`) that survives extension updates; copy it again only if your GAP installation or `doc`/`pkg` paths change. The MCP configuration command is available from the Command Palette only.
 
 ## Development
 

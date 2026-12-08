@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { afterEach, describe, it } = require('node:test');
+const { ROOT } = require('../support/documents');
 const {
     installVscodeMock,
     vscodeMock: vscode,
@@ -24,7 +25,13 @@ const { nativeGapLaunch, shellGapLaunch } = require('../../out/runtime/gapRun');
 const { toRuntimePath, toShellPath } = require('../../out/path');
 const { registerGapCommands } = require('../../out/editor/commands');
 const { languageHost } = require('../../out/editor/languageHost');
-const { containingRoot, settingsFromEnvironment, settingsToEnvironment } = require('../../out/tools/mcp/environment');
+const {
+    containingRoot,
+    createStandaloneToolHost,
+    portableMcpEnvironment,
+    settingsFromEnvironment,
+    settingsToEnvironment,
+} = require('../../out/tools/mcp/environment');
 const manifest = require('../../package.json');
 
 afterEach(() => {
@@ -404,9 +411,39 @@ describe('terminal execution, launch quoting matrix, and MCP environment seriali
         });
         const defaults = settingsFromEnvironment({});
         assert.deepEqual(
-            [defaults.searchMode, defaults.docPath, defaults.workspaceRoots, defaults.gapDirectory],
-            ['prefix', '', [], undefined],
+            [defaults.storage, defaults.searchMode, defaults.docPath, defaults.workspaceRoots, defaults.gapDirectory],
+            ['', 'prefix', '', [], undefined],
         );
+        const unstoredHost = createStandaloneToolHost(ROOT, defaults);
+        assert.deepEqual([unstoredHost.location.globalStorageUri.fsPath, unstoredHost.sharedHelpIndex], [ROOT, false]);
+        assert.deepEqual(portableMcpEnvironment({
+            docPath: '/gap/doc',
+            pkgPath: '/gap/pkg',
+            gapDirectory: '/gap',
+            shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+            terminalRoot: '/',
+            wslProfileArgs: ['-NoLogo'],
+            platform: 'win32',
+        }), {
+            ELECTRON_RUN_AS_NODE: '1',
+            GAP_MCP_DOC_PATH: '/gap/doc',
+            GAP_MCP_PKG_PATH: '/gap/pkg',
+            GAP_MCP_GAP_DIRECTORY: '/gap',
+        });
+        assert.deepEqual(portableMcpEnvironment({
+            docPath: '\\\\wsl$\\Ubuntu\\opt\\gap\\doc',
+            pkgPath: '',
+            gapDirectory: 'C:\\ignored-host-gap',
+            shell: 'C:\\Windows\\System32\\wsl.exe',
+            terminalRoot: '',
+            wslProfileArgs: ['-d', 'Ubuntu'],
+            platform: 'win32',
+        }), {
+            ELECTRON_RUN_AS_NODE: '1',
+            GAP_MCP_DOC_PATH: '\\\\wsl$\\Ubuntu\\opt\\gap\\doc',
+            GAP_MCP_SHELL: 'C:\\Windows\\System32\\wsl.exe',
+            GAP_MCP_WSL_ARGS: '["-d","Ubuntu"]',
+        });
         const outer = path.join(os.tmpdir(), 'outer');
         const inner = path.join(outer, 'inner');
         assert.equal(containingRoot(path.join(inner, 'a', 'b.g'), [outer, inner]), inner);
