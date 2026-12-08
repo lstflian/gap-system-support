@@ -5,9 +5,9 @@ GAP System Support is a TypeScript VS Code extension for GAP editing, execution,
 ## Development and verification
 
 - Use npm and the committed lockfile. CI uses Node.js 22 on Windows, Linux, and macOS.
-- Install dependencies with `npm ci` when needed. Use `npm run compile` before running individual test scripts.
-- Run `npm test` for code changes; it already compiles the extension. Add or update focused regression tests when behavior changes.
-- The real GAP smoke test requires `GAP_TEST_INSTALLATION` and otherwise skips; CI does not configure it. VS Code host integration tests run separately with an isolated user-data directory and empty workspace because they modify settings.
+- Install dependencies with `npm ci` when needed. Use `npm run compile` before running `npm run test:unit`, `npm run test:integration`, or individual `node --test` files; `npm run check` verifies types and generated highlight queries.
+- Run `npm test` for code changes; it compiles the extension and runs both [test/unit/](test/unit/) and [test/integration/](test/integration/) with `node:test`. Add or update focused regression tests when behavior changes.
+- The real GAP smoke test ([real-gap.test.js](test/integration/real-gap.test.js)) requires `GAP_TEST_INSTALLATION` and otherwise skips; CI does not configure it. Manual VS Code host integration tests in [test/vscode/](test/vscode/) run separately with an isolated user-data directory and empty workspace because they modify settings.
 - For documentation-only changes, validate local links and run `git diff --check`. Check new, untracked files too; a build is unnecessary.
 
 ## Code boundaries
