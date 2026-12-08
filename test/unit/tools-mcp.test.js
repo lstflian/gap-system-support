@@ -477,11 +477,70 @@ describe('MCP server definition provider and legacy state cleanup', () => {
 
             state.clipboard = '';
             state.messages.length = 0;
+            vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(folder), name: 'workspace', index: 0 }];
+            setConfiguration({ 'gap.searchMode': 'substring' });
             await vscode.commands.executeCommand('gap.copyMcpConfiguration');
+            vscode.workspace.workspaceFolders = [];
+            setConfiguration({ 'gap.searchMode': undefined });
             const copied = JSON.parse(state.clipboard);
-            assert.deepEqual([copied.type, copied.command, copied.args], ['stdio', process.execPath, [script]]);
-            assert(Object.values(copied.env).every(value => typeof value === 'string') && copied.env.ELECTRON_RUN_AS_NODE === '1');
+            const expectedLauncher = path.join(fixture.context.globalStorageUri.fsPath, 'mcp-stdio.js');
+            assert.deepEqual(
+                [Object.keys(copied).sort(), copied.command, copied.args, fs.existsSync(expectedLauncher)],
+                [['args', 'command', 'env'], process.execPath, [expectedLauncher], true],
+            );
+            assert.deepEqual(copied.env, {
+                ELECTRON_RUN_AS_NODE: '1',
+                GAP_MCP_DOC_PATH: fixture.docPath,
+                GAP_MCP_PKG_PATH: fixture.pkgPath,
+                GAP_MCP_GAP_DIRECTORY: fixture.bin,
+            });
             assert.deepEqual(state.messages.map(m => m.type), ['info']);
+
+            installation.select(undefined);
+            setConfiguration({ 'gap.docPath': '', 'gap.pkgPath': '' });
+            installation.resolve = async () => ({ directory: '/detected/gap', docPath: '/detected/doc', pkgPath: '/detected/pkg' });
+            await vscode.commands.executeCommand('gap.copyMcpConfiguration');
+            assert.deepEqual(JSON.parse(state.clipboard).env, {
+                ELECTRON_RUN_AS_NODE: '1',
+                GAP_MCP_DOC_PATH: '/detected/doc',
+                GAP_MCP_PKG_PATH: '/detected/pkg',
+                GAP_MCP_GAP_DIRECTORY: '/detected/gap',
+            });
+            delete installation.resolve;
+            await vscode.commands.executeCommand('gap.copyMcpConfiguration');
+            assert.deepEqual(JSON.parse(state.clipboard).env, { ELECTRON_RUN_AS_NODE: '1' });
+
+            let resolveCalls = 0;
+            installation.resolve = async () => {
+                resolveCalls++;
+                return { directory: 'C:\\host-gap', docPath: 'C:\\host-gap\\doc', pkgPath: 'C:\\host-gap\\pkg' };
+            };
+            const originalPlatform = os.platform;
+            const previousShell = vscode.env.shell;
+            try {
+                os.platform = () => 'win32';
+                vscode.env.shell = 'C:\\Windows\\System32\\wsl.exe';
+                setConfiguration({
+                    'terminal.integrated.defaultProfile.windows': 'Ubuntu',
+                    'terminal.integrated.profiles.windows': { Ubuntu: { args: ['-d', 'Ubuntu'] } },
+                });
+                await vscode.commands.executeCommand('gap.copyMcpConfiguration');
+                assert.deepEqual([resolveCalls, JSON.parse(state.clipboard).env], [0, {
+                    ELECTRON_RUN_AS_NODE: '1',
+                    GAP_MCP_SHELL: 'C:\\Windows\\System32\\wsl.exe',
+                    GAP_MCP_WSL_ARGS: '["-d","Ubuntu"]',
+                }]);
+            } finally {
+                os.platform = originalPlatform;
+                vscode.env.shell = previousShell;
+                setConfiguration({
+                    'terminal.integrated.defaultProfile.windows': undefined,
+                    'terminal.integrated.profiles.windows': undefined,
+                });
+                delete installation.resolve;
+            }
+            installation.select(fixture.bin);
+            setConfiguration({ 'gap.docPath': fixture.docPath, 'gap.pkgPath': fixture.pkgPath });
 
             vscode.workspace.isTrusted = false;
             state.clipboard = '';
@@ -496,6 +555,20 @@ describe('MCP server definition provider and legacy state cleanup', () => {
             changes = 0;
             setConfiguration({ 'gap.mcp.enabled': true });
             assert.equal(changes, 0);
+            setConfiguration({ 'gap.mcp.enabled': undefined });
+
+            const devStorage = path.join(fixture.root, 'dev-storage');
+            const devController = new McpController(
+                { ...createContext(devStorage), extensionMode: vscode.ExtensionMode.Development },
+                installation,
+            );
+            controllers.push(devController);
+            await devController.whenIdle();
+            assert.equal(fs.existsSync(path.join(devStorage, 'mcp-stdio.js')), false);
+            await vscode.commands.executeCommand('gap.copyMcpConfiguration');
+            assert.equal(fs.existsSync(path.join(devStorage, 'mcp-stdio.js')), true);
+            devController.dispose();
+            controllers.pop();
 
             const storage = path.join(fixture.root, 'legacy-storage');
             fs.mkdirSync(storage, { recursive: true });

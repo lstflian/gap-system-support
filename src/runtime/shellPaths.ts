@@ -4,8 +4,8 @@
 
 import * as os from 'os';
 
-export function isBashOnWindowsShell(shell: string): boolean {
-    if (os.platform() !== 'win32') return false;
+export function isBashOnWindowsShell(shell: string, platform: NodeJS.Platform = os.platform()): boolean {
+    if (platform !== 'win32') return false;
     const value = shell.toLowerCase();
     return (value.includes('bash') && value.includes('windows')) || value.includes('wsl');
 }

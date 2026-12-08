@@ -5,6 +5,7 @@
 1. Load the GAP editor features, command implementations and tool implementations on first use, so startup only registers commands, language model tools and the MCP server definition provider
 2. Record unexpected native language model tool failures in the GAP output channel, as the MCP server already does
 3. Migrate the test suite to Node's built-in test runner and streamline the CI workflow
+4. Simplify **GAP: Copy MCP Server Configuration** for external MCP clients: output only `command`, `args` and non-empty GAP/WSL `env` settings (omitting `type`, workspace roots, storage, search mode and non-WSL shell variables), and start through a global-storage launcher that resolves the installed extension version across updates
 
 ## 0.4.5
 

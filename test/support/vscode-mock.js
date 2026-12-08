@@ -316,6 +316,7 @@ const vscodeMock = {
     LanguageModelTextPart,
     LanguageModelToolResult,
     ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
+    ExtensionMode: { Production: 1, Development: 2, Test: 3 },
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     workspace: {
@@ -468,6 +469,7 @@ function resetVscodeState() {
 function createContext(storagePath = path.join(os.tmpdir(), 'gap-mock-storage'), secrets = new SecretStorage(), values = new Map()) {
     return {
         extension: { packageJSON: manifest },
+        extensionMode: 1,
         extensionPath: ROOT,
         extensionUri: Uri.file(ROOT),
         globalStorageUri: Uri.file(storagePath),

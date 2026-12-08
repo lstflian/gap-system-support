@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, describe, it } = require('node:test');
 const { ROOT, positionAt } = require('../support/documents');
@@ -70,6 +71,10 @@ describe('extension startup lazy-loading and isolation', () => {
         assert.deepEqual(deferredLoaded(), []);
         await extension.deactivate();
         for (const subscription of fixture.context.subscriptions.splice(0)) subscription.dispose();
+        assert.deepEqual([
+            fs.existsSync(path.join(fixture.context.globalStorageUri.fsPath, 'mcp-stdio.js')),
+            fs.readdirSync(fixture.context.globalStorageUri.fsPath).filter(name => name !== 'data'),
+        ], [true, ['mcp-stdio.js']]);
         assert.deepEqual(deferredLoaded(), []);
 
         await extension.activate(fixture.context);
@@ -91,9 +96,14 @@ describe('extension startup lazy-loading and isolation', () => {
         assert.equal(parser.isParserReady(), false);
         assert.equal(help.getHelpState().entries.length, 0);
         assert.equal(sdkLoaded(), false);
+        const beforeCopyDeferred = deferredLoaded();
         await vscode.commands.executeCommand('gap.copyMcpConfiguration');
         const copied = JSON.parse(state.clipboard);
-        assert.deepEqual([copied.type, copied.command, copied.args], ['stdio', definition.command, definition.args]);
+        const expectedLauncher = path.join(fixture.context.globalStorageUri.fsPath, 'mcp-stdio.js');
+        assert.deepEqual(
+            [Object.keys(copied).sort(), copied.command, copied.args, fs.existsSync(expectedLauncher), deferredLoaded()],
+            [['args', 'command', 'env'], definition.command, [expectedLauncher], true, beforeCopyDeferred],
+        );
 
         setConfiguration({ 'gap.mcp.enabled': false }, 'workspace');
         const text = 'x := 1;\n';

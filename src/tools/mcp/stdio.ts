@@ -48,12 +48,11 @@ export function createGapMcpServer(registry: ToolRegistry, invocations: Set<Canc
     return server;
 }
 
-function main(): void {
+export function runStdioServer(extensionRoot: string = path.resolve(__dirname, '..', '..', '..')): void {
     // stdout carries the protocol; every diagnostic goes to stderr.
     const log = (...args: unknown[]): void => { console.error(...args); };
     console.log = console.info = console.debug = console.warn = log;
     setErrorReporter(message => { process.stderr.write(message + '\n'); });
-    const extensionRoot = path.resolve(__dirname, '..', '..', '..');
     const manifest: unknown = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
     const registry = createToolRegistry(manifest, createStandaloneToolHost(extensionRoot, settingsFromEnvironment(process.env)));
     const invocations = new Set<CancellationSource>();
@@ -74,4 +73,4 @@ function main(): void {
     process.once('SIGINT', stop);
 }
 
-if (require.main === module) main();
+if (require.main === module) runStdioServer();

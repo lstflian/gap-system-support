@@ -104,9 +104,13 @@ export const Messages = {
     },
     mcp: {
         untrusted: 'GAP: The MCP server is unavailable until this workspace is trusted.',
-        configurationCopied: 'GAP: MCP server configuration copied. It starts the GAP MCP server over stdio with your current settings; ' +
-            'copy it again after updating the extension or changing GAP settings.',
+        configurationCopied: 'GAP: MCP server configuration copied. Add it to another MCP client; ' +
+            'copy it again only if your GAP installation or documentation paths change.',
         copyFailed: (reason: string) => `GAP: Failed to copy the MCP server configuration: ${reason}`,
+        launcherTargetMissing: 'GAP: Could not find the GAP System Support MCP server. ' +
+            'Open VS Code with GAP System Support installed to refresh the launcher.',
+        launcherInvalidEntrypoint: 'GAP: The installed GAP System Support MCP server entrypoint is incompatible. ' +
+            'Update GAP System Support in VS Code.',
     },
     completionData: {
         generatedEmpty: 'generated data is empty',
@@ -191,6 +195,7 @@ export const Failures = {
     theGapParserIsNotReadyYetTryAgain: 'The GAP parser is not ready yet; try again later.',
     canceled: 'Canceled',
     copyConfigurationFailed: '[GAP MCP] copy configuration failed:',
+    launcherUpdateFailed: '[GAP MCP] updating the persistent stdio launcher failed:',
     legacyCleanupFailed: '[GAP MCP] removing the former HTTP service state failed:',
     failed: (tool: string) => `[GAP MCP] ${tool} failed:`,
     nativeToolFailed: (tool: string) => `[GAP tools] ${tool} failed:`,
