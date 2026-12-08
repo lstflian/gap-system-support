@@ -423,7 +423,7 @@
         "tags": [
           "documentation"
         ],
-        "modelDescription": "Searches GAP help and returns matched entries with their exact file location, so you can read the content with your built-in file-reading tool.\n\nResponse: { \"results\": [ { \"index\": int, \"display\": string, \"type\": \"function\"|\"section\"|\"chapter\"|\"index\"|omitted, \"book\": string, \"absPath\": string, \"targetLine\": int, \"totalLines\": int } ], \"total\": int, \"returned\": int, \"note\": string, \"distribution\": { book: int } }\n\n- Each entry has 7 fields: index, display, type (omitted when there is no type code), book, absPath, targetLine, totalLines.\n- index: 1-based position in the result list, stable within one index version.\n- book: book short name; same as the books filter parameter and gapListBooks.\n- absPath: absolute path of the entry's file; pass it directly to your file-reading tool.\n- targetLine: 1-based start line; 0 means the entry has no anchor and covers the whole file.\n- note: hints when there are special entries or invalid input.\n- distribution: hit counts per book over ALL matches (global; independent of range), sorted descending; empty when there are no matches.",
+        "modelDescription": "Searches GAP help and returns matched entries with their exact file location, so you can read the content with your built-in file-reading tool.\n\nResponse: { \"results\": [ { \"index\": int, \"display\": string, \"type\": \"function\"|\"section\"|\"chapter\"|\"index\"|omitted, \"book\": string, \"absPath\": string, \"targetLine\": int, \"totalLines\": int } ], \"total\": int, \"returned\": int, \"note\": string, \"distribution\": { book: int } }\n\n- Each entry has 7 fields: index, display, type (omitted when there is no type code), book, absPath, targetLine, totalLines.\n- total: number of all matches; index and range refer to this list.\n- returned: number of entries in results. Matches without a help file to read (text-only) are omitted but keep their positions, so returned can be smaller than the range and indexes can have gaps.\n- index: 1-based position among all matches, stable within one index version.\n- book: book short name; same as the books filter parameter and gapListBooks.\n- absPath: absolute path of the entry's file; pass it directly to your file-reading tool.\n- targetLine: 1-based start line; 0 means no usable anchor was located, so read the whole file.\n- note: explains no matches, an out-of-range start, omitted entries, anchor fallbacks, and the next range when more matches follow; empty otherwise.\n- distribution: hit counts per book over ALL matches (global; independent of range), sorted descending; empty when there are no matches.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -453,7 +453,7 @@
               },
               "minItems": 2,
               "maxItems": 2,
-              "description": "1-based inclusive [start, end] window of the result list, for paging. Defaults to [1, 20]; end > total is clamped, start > total returns empty results."
+              "description": "1-based inclusive [start, end] window over all matches (see total), for paging. Defaults to [1, 20]; end > total is clamped, start > total returns empty results."
             }
           },
           "required": [

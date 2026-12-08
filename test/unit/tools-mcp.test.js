@@ -24,9 +24,11 @@ const { createToolRegistry } = require('../../out/tools/registry');
 const { LmToolsController } = require('../../out/tools/native');
 const { createWindowToolHost, createWindowToolRegistry } = require('../../out/tools/native/host');
 const { ToolError } = require('../../out/tools/core/toolErrors');
+const { searchHelpTool } = require('../../out/tools/core/toolCore');
 const { CheckSyntaxTool } = require('../../out/tools/checkSyntaxTool');
 const { McpController } = require('../../out/tools/mcp');
 const { setErrorReporter } = require('../../out/shared/errors');
+const { Messages } = require('../../out/shared/messages');
 const manifest = require('../../package.json');
 
 let fixture;
@@ -207,6 +209,33 @@ describe('manifest tool contract and native language model tools controller', ()
             await registry.close();
             setConfiguration({ 'gap.mcp.enabled': undefined, 'gap.tools.enabled': undefined });
         }
+    });
+
+    it('pages gapSearchHelp over all matches and reports entries without help files', () => {
+        const entry = {
+            filePath: '/doc/ref/chap1.html#Group',
+            anchor: 'Group',
+            book: 'Reference',
+            chapter: 1,
+            section: 1,
+            type: 'F',
+            isTextOnly: false,
+        };
+        const textOnly = { filePath: '', anchor: '', isTextOnly: true, textContent: 'text' };
+        const matches = [1, 2, 3, 4, 5, 6, 7].map(n => ({
+            ...entry,
+            ...(n === 3 || n === 4 ? textOnly : {}),
+            display: `Hit${n}`,
+            key: `hit${n}`,
+        }));
+        const page = range => {
+            const search = searchHelpTool({ topic: 'hit', range }, matches, new Map(), fixture.docPath, fixture.pkgPath, 'prefix');
+            return [search.results.map(result => result.index), search.returned, search.note];
+        };
+        const omitted = Messages.tools.helpEntriesWithoutFile('3, 4');
+        assert.deepEqual(page([2, 5]), [[2, 5], 2, `${omitted}\n${Messages.tools.helpMoreMatches(2, 6, 7)}`]);
+        assert.deepEqual(page([3, 4]), [[], 0, `${omitted}\n${Messages.tools.helpMoreMatches(3, 5, 7)}`]);
+        assert.deepEqual(page([6, 9]), [[6, 7], 2, '']);
     });
 });
 

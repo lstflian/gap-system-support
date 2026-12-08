@@ -335,6 +335,7 @@ export function searchHelpTool(
     const slice = matched.slice(start - 1, end);
     const scanCache = new Map<string, FileScan>();
     const results: SearchResultEntry[] = [];
+    const noFileIndexes: number[] = [];
     const noAnchorIndexes: number[] = [];
     const codeFallbackIndexes: number[] = [];
 
@@ -346,6 +347,7 @@ export function searchHelpTool(
         // Text-only entries have no filePath/absPath and cannot be read by path.
         // Keep them in `matched` (so total/distribution count them) but skip them here.
         if (entry.isTextOnly || !entry.filePath) {
+            noFileIndexes.push(index);
             continue;
         }
 
@@ -384,13 +386,17 @@ export function searchHelpTool(
     }
 
     const noteLines: string[] = [];
+    if (noFileIndexes.length > 0) {
+        noteLines.push(Messages.tools.helpEntriesWithoutFile(noFileIndexes.join(', ')));
+    }
     if (noAnchorIndexes.length > 0) {
         noteLines.push(Messages.tools.helpEntriesWithoutAnchor(noAnchorIndexes.join(', ')));
     }
     if (codeFallbackIndexes.length > 0) {
         noteLines.push(Messages.tools.helpEntriesWithCodeFallback(codeFallbackIndexes.join(', ')));
     }
-    const remaining = total - results.length;
+    // Count matches after the window; omitted entries inside it are reported above.
+    const remaining = total - end;
     if (remaining > 0) {
         const nextStart = end + 1;
         const nextEnd = Math.min(end + DEFAULT_RESULT_LIMIT, total);

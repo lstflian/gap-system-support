@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+1. Fix the `gapSearchHelp` paging note: count the remaining matches from the end of the requested range, stop suggesting an invalid next range on the last page, and list the text-only matches that a page omits
+2. When the help panel opens a function from a manual in the older, non-GAPDoc format, look for the function's code only within the entry's section instead of jumping to an earlier section, and also look for it when the entry's anchor is missing from the page
+
 ## 0.4.6
 
 1. Load the GAP editor features, command implementations and tool implementations on first use, so startup only registers commands, language model tools and the MCP server definition provider

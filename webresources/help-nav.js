@@ -17,9 +17,42 @@ var vsc = acquireVsCodeApi();
         setTimeout(function() { el.style.background = ''; }, 1000);
     };
 
+    var show = function(el) {
+        el.scrollIntoView({ block: 'start', behavior: 'instant' });
+        flash(el);
+    };
+
+    // First code element containing key, inside the section of heading when given:
+    // legacy manuals point every function of a section at the shared section anchor.
+    var findCode = function(key, heading) {
+        var end = null;
+        if (heading) {
+            // The section ends at the next heading of the same or a higher level.
+            var heads = document.querySelectorAll('h1, h2, h3, h4, h5, h6');
+            for (var h = 0; h < heads.length && !end; h++) {
+                if (heads[h].tagName <= heading.tagName
+                    && (heading.compareDocumentPosition(heads[h]) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+                    end = heads[h];
+                }
+            }
+        }
+        var codes = document.querySelectorAll('code');
+        for (var i = 0; i < codes.length; i++) {
+            if (heading && !(heading.compareDocumentPosition(codes[i]) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+            if (end && (end.compareDocumentPosition(codes[i]) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+            if ((codes[i].textContent || '').indexOf(key) >= 0) return codes[i];
+        }
+        return null;
+    };
+
     var scrollTo = function(anchor, key) {
         var el = findAnchor(anchor);
-        if (!el) return;
+        if (!el) {
+            // A legacy function entry whose anchor is missing falls back to its code, as gapSearchHelp does.
+            var fallback = anchor && key ? findCode(key, null) : null;
+            if (fallback) show(fallback);
+            return;
+        }
         el.scrollIntoView({ block: 'start', behavior: 'instant' });
 
         if (key) {
@@ -27,13 +60,10 @@ var vsc = acquireVsCodeApi();
                 || (el.parentElement && el.parentElement.nextElementSibling);
             var nearby = visible ? (visible.textContent || '') : '';
             if (nearby.indexOf(key) === -1) {
-                var codes = document.querySelectorAll('code');
-                for (var i = 0; i < codes.length; i++) {
-                    if ((codes[i].textContent || '').indexOf(key) >= 0) {
-                        codes[i].scrollIntoView({ block: 'start', behavior: 'instant' });
-                        flash(codes[i]);
-                        return;
-                    }
+                var code = findCode(key, el.closest('h1, h2, h3, h4, h5, h6'));
+                if (code) {
+                    show(code);
+                    return;
                 }
             }
         }

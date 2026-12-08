@@ -63,11 +63,13 @@ export const Messages = {
         helpNoMatches: 'No matches. Try mode: substring or a different topic.',
         helpRangeOutOfBounds: (start: number, total: number) =>
             `Range start (${start}) exceeds the total (${total}). No entries in this range.`,
+        helpEntriesWithoutFile: (indexes: string) =>
+            `Entries [${indexes}] have no help file to read and are omitted; they still count toward total and range.`,
         helpEntriesWithoutAnchor: (indexes: string) => `Entries [${indexes}] have no anchor; read the whole file.`,
         helpEntriesWithCodeFallback: (indexes: string) =>
-            `Entries [${indexes}] have an anchor not found in the file; targetLine points to the first code element.`,
+            `Entries [${indexes}] have an anchor not found in the file; targetLine points to the first code element containing the entry name.`,
         helpMoreMatches: (remaining: number, nextStart: number, nextEnd: number) =>
-            `There are ${remaining} more matches not shown; page with range, e.g. [${nextStart}, ${nextEnd}].`,
+            `There are ${remaining} more matches after this range; page with range, e.g. [${nextStart}, ${nextEnd}].`,
         disabled: 'GAP: Native language model tools are disabled.',
         invalidManifest: 'GAP: The tool definitions in the extension manifest are invalid or do not match the implementations.',
         syntaxDocumentAmbiguous: (file: string) =>
