@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.6
 
 1. Load the GAP editor features, command implementations and tool implementations on first use, so startup only registers commands, language model tools and the MCP server definition provider
 2. Record unexpected native language model tool failures in the GAP output channel, as the MCP server already does
