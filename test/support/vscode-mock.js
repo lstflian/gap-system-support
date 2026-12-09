@@ -246,17 +246,21 @@ const state = {
     languageRegistrations: 0,
 };
 
+// As in VS Code, workspace values of these scopes are ignored.
+function userOnly(key) {
+    return ['application', 'machine'].includes(manifest.contributes.configuration.properties[key]?.scope);
+}
+
 function setting(key, fallback) {
     const schema = manifest.contributes.configuration.properties[key];
-    if (schema?.scope !== 'machine' && workspaceSettings.has(key)) return workspaceSettings.get(key);
+    if (!userOnly(key) && workspaceSettings.has(key)) return workspaceSettings.get(key);
     if (userSettings.has(key)) return userSettings.get(key);
     return schema?.default ?? fallback;
 }
 
 function setConfiguration(values, target = 'auto') {
     for (const [key, value] of Object.entries(values)) {
-        const machine = manifest.contributes.configuration.properties[key]?.scope === 'machine';
-        const store = target === 'user' || (target === 'auto' && machine) ? userSettings : workspaceSettings;
+        const store = target === 'user' || (target === 'auto' && userOnly(key)) ? userSettings : workspaceSettings;
         if (value === undefined) store.delete(key);
         else store.set(key, value);
     }

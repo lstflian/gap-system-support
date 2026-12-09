@@ -66,7 +66,7 @@ describe('manifest tool contract and native language model tools controller', ()
             assert.deepEqual([
                 manifest.contributes.configuration.properties['gap.tools.enabled'].scope,
                 manifest.contributes.configuration.properties['gap.mcp.enabled'].scope,
-            ], ['window', 'window']);
+            ], ['application', 'application']);
             assert(manifest.contributes.languageModelTools.every(tool => tool.when.includes('config.gap.tools.enabled')));
             assert.equal(entries.size, 5);
             assert.deepEqual([...entries.keys()], ['gapSearchHelp', 'gapListBooks', 'gapResolveLink', 'gapCheckSyntax', 'gapRunFile']);
@@ -390,7 +390,7 @@ describe('native document lookup and Windows file identity checks', () => {
 });
 
 describe('MCP server definition provider and legacy state cleanup', () => {
-    it('publishes stdio definitions, honors workspace/user/trust overrides, copies config, and removes legacy HTTP state', async () => {
+    it('publishes stdio definitions, honors user-only enablement and trust, copies config, and removes legacy HTTP state', async () => {
         const changedEvent = new vscode.EventEmitter();
         const installation = {
             directory: fixture.bin,
@@ -451,19 +451,18 @@ describe('MCP server definition provider and legacy state cleanup', () => {
             setConfiguration({ 'gap.mcp.enabled': false }, 'user');
             changes = 0;
             setConfiguration({ 'gap.mcp.enabled': true }, 'workspace');
-            assert.deepEqual([changes, (await provider.provideMcpServerDefinitions()).length], [1, 1]);
+            assert.deepEqual([changes, await provider.provideMcpServerDefinitions()], [1, []]);
             setConfiguration({ 'gap.mcp.enabled': true }, 'user');
             setConfiguration({ 'gap.mcp.enabled': false }, 'workspace');
+            assert.deepEqual([changes, (await provider.provideMcpServerDefinitions()).length], [3, 1]);
+            setConfiguration({ 'gap.mcp.enabled': undefined }, 'workspace');
+            setConfiguration({ 'gap.mcp.enabled': undefined }, 'user');
             assert.deepEqual(
                 [changes, await provider.provideMcpServerDefinitions(), await provider.resolveMcpServerDefinition(definition)],
-                [3, [], undefined],
+                [5, [], undefined],
             );
-            setConfiguration({ 'gap.mcp.enabled': undefined }, 'workspace');
-            assert.deepEqual([changes, (await provider.provideMcpServerDefinitions()).length], [4, 1]);
-            setConfiguration({ 'gap.mcp.enabled': undefined }, 'user');
-            assert.deepEqual([changes, await provider.provideMcpServerDefinitions()], [5, []]);
 
-            setConfiguration({ 'gap.mcp.enabled': true }, 'workspace');
+            setConfiguration({ 'gap.mcp.enabled': true }, 'user');
             vscode.workspace.isTrusted = false;
             assert.deepEqual(await provider.provideMcpServerDefinitions(), []);
             assert.equal(await provider.resolveMcpServerDefinition(definition), undefined);

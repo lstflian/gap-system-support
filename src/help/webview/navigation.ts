@@ -12,6 +12,7 @@ import {
     getDocAppearance, getDocStyles, getMathJax,
     isVscodeThemeDark,
     resolveAppearance,
+    setDocAppearance,
     setDocStyles,
 } from '../styleState';
 import { buildChooserShim, buildChooserStyleValue, buildRenderStyleValue, parseStyleValue } from './chooser';
@@ -35,7 +36,7 @@ function applyStyleFromChooser(styleValue: string): string {
         ? appearance
         : hasDefault ? 'system' : current;
     if (cfg.get<string>('docAppearance') !== nextAppearance) {
-        void cfg.update('docAppearance', nextAppearance, vscode.ConfigurationTarget.Global);
+        setDocAppearance(nextAppearance);
     }
     setDocStyles(extras.join(','));
     // Resolve system against the theme.
