@@ -57,7 +57,19 @@ export function getMathJax(): boolean {
     return cfg.get<boolean>('mathJax', true);
 }
 
-export function setMathJax(on: boolean): void {
+/** Write to the workspace when it sets the value; a user-level write would stay overridden there. */
+function updateStyleSetting(key: 'docAppearance' | 'mathJax', value: string | boolean): void {
     const cfg = vscode.workspace.getConfiguration('gap');
-    void cfg.update('mathJax', on, vscode.ConfigurationTarget.Global);
+    const target = cfg.inspect(key)?.workspaceValue !== undefined
+        ? vscode.ConfigurationTarget.Workspace
+        : vscode.ConfigurationTarget.Global;
+    void cfg.update(key, value, target);
+}
+
+export function setDocAppearance(appearance: string): void {
+    updateStyleSetting('docAppearance', appearance);
+}
+
+export function setMathJax(on: boolean): void {
+    updateStyleSetting('mathJax', on);
 }

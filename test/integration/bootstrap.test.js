@@ -89,7 +89,7 @@ describe('extension startup lazy-loading and isolation', () => {
         assert.equal(state.executed.includes('workbench.action.openWalkthrough'), false);
         assert.equal(sdkLoaded(), false);
 
-        setConfiguration({ 'gap.tools.enabled': false, 'gap.mcp.enabled': true }, 'workspace');
+        setConfiguration({ 'gap.tools.enabled': false, 'gap.mcp.enabled': true }, 'user');
         const [definition] = await provider.provideMcpServerDefinitions();
         assert.deepEqual([definition?.label, definition?.command], ['GAP', process.execPath]);
         assert.equal(state.tools.size, 0);
@@ -105,7 +105,7 @@ describe('extension startup lazy-loading and isolation', () => {
             [['args', 'command', 'env'], definition.command, [expectedLauncher], true, beforeCopyDeferred],
         );
 
-        setConfiguration({ 'gap.mcp.enabled': false }, 'workspace');
+        setConfiguration({ 'gap.mcp.enabled': false }, 'user');
         const text = 'x := 1;\n';
         const document = {
             uri: vscode.Uri.file(fixture.sourceFile),
